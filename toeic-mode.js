@@ -354,7 +354,9 @@
   }
 
   function setToeicLabels() {
+    document.body.classList.remove('it-mode');
     document.body.classList.add('toeic-mode');
+    document.getElementById('searchInput').placeholder = '英単語・和訳で検索...';
     document.querySelector('.header h1').textContent = '英単語単語帳 - TOEIC Bridge対策';
 
     document.querySelectorAll('.page-filter-title').forEach(el => {
@@ -453,7 +455,8 @@
   }
 
   function setKosenLabels() {
-    document.body.classList.remove('toeic-mode');
+    document.body.classList.remove('toeic-mode', 'it-mode');
+    document.getElementById('searchInput').placeholder = '英単語・和訳で検索...';
     document.querySelectorAll('.page-filter-grid').forEach(grid => {
       grid.classList.remove('toeic-priority-filter-grid');
     });
@@ -501,13 +504,40 @@
     updateProgressInfo();
   }
 
+  function activateIt() {
+    if (!Array.isArray(IT_VOCABULARY) || IT_VOCABULARY.length === 0) {
+      throw new Error('IT vocabulary data is incomplete.');
+    }
+    state.studyMode = 'it';
+    WORD_DATA.words = IT_VOCABULARY.map(item => ({ ...item, related: [...item.related] }));
+    resetRuntimeState();
+    setKosenLabels();
+    document.body.classList.add('it-mode');
+    document.querySelector('.header h1').textContent = '英単語単語帳 - IT系';
+    document.querySelectorAll('.page-filter-title').forEach(el => el.textContent = '分野を選択');
+    document.querySelectorAll('.page-filter-btn').forEach(el => el.textContent = '分野選択');
+    document.querySelectorAll('.page-filter-btns button').forEach(button => {
+      const action = button.getAttribute('onclick') || '';
+      if (action.startsWith('selectAllPages')) button.textContent = '全分野';
+      if (action.startsWith('clearAllPageFilters')) button.textContent = '絞り込みリセット';
+    });
+    document.getElementById('pageOrderBtn').textContent = '分野順';
+    document.getElementById('quizPageOrderBtn').textContent = '分野順';
+    document.getElementById('searchInput').placeholder = '英語・和訳・関連語・分野・レベルで検索...';
+    const thirdHeader = document.querySelector('#wordTable thead th:nth-child(3)');
+    if (thirdHeader) thirdHeader.textContent = '分野 / 目安';
+    const lastTab = localStorage.getItem('wordcard_last_tab');
+    switchTab(['flashcard', 'quiz', 'list'].includes(lastTab) ? lastTab : 'flashcard');
+    updateProgressInfo();
+  }
+
   function showApp() {
     document.getElementById('studyModeChooser').hidden = true;
     document.getElementById('appShell').hidden = false;
   }
 
   function showChooser(errorMessage = '') {
-    document.body.classList.remove('toeic-mode');
+    document.body.classList.remove('toeic-mode', 'it-mode');
     document.getElementById('appShell').hidden = true;
     const chooser = document.getElementById('studyModeChooser');
     chooser.hidden = false;
@@ -527,7 +557,7 @@
   }
 
   async function chooseStudyMode(mode) {
-    if (!['kosen', 'toeic'].includes(mode)) return;
+    if (!['kosen', 'toeic', 'it'].includes(mode)) return;
 
     const buttons = document.querySelectorAll('#studyModeChooser button');
     buttons.forEach(button => button.disabled = true);
@@ -538,6 +568,8 @@
       localStorage.setItem(MODE_KEY, mode);
       if (mode === 'toeic') {
         await activateToeic();
+      } else if (mode === 'it') {
+        activateIt();
       } else {
         activateKosen();
       }
@@ -567,6 +599,9 @@
     try {
       if (mode === 'toeic') {
         await activateToeic();
+        showApp();
+      } else if (mode === 'it') {
+        activateIt();
         showApp();
       } else if (mode === 'kosen') {
         activateKosen();
