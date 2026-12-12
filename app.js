@@ -45,13 +45,20 @@ function getUniquePages() {
   return [...pages].sort((a, b) => a - b);
 }
 
+function getProgressPrefix() {
+  return state.studyMode === 'toeic' ? 'wordcard_toeic_'
+    : state.studyMode === 'it' ? 'wordcard_it_' : 'wordcard_';
+}
+
 function getPageFilter(key) {
-  const saved = localStorage.getItem('wordcard_page_filter_' + key);
+  const prefix = state.studyMode === 'it' ? 'wordcard_it_' : 'wordcard_';
+  const saved = localStorage.getItem(prefix + 'page_filter_' + key);
   if (!saved) return null; // null means "all pages"
   try { return JSON.parse(saved); } catch { return null; }
 }
 function setPageFilter(key, pages) {
-  localStorage.setItem('wordcard_page_filter_' + key, JSON.stringify(pages));
+  const prefix = state.studyMode === 'it' ? 'wordcard_it_' : 'wordcard_';
+  localStorage.setItem(prefix + 'page_filter_' + key, JSON.stringify(pages));
 }
 
 function getFilteredWords(key) {
@@ -73,7 +80,7 @@ function getWordIdentity(word) {
 }
 
 function getLearningStatusStore() {
-  const prefix = state.studyMode === 'toeic' ? 'wordcard_toeic_' : 'wordcard_';
+  const prefix = getProgressPrefix();
   return LearningStatus.createLearningStatusStore({
     storage: localStorage,
     prefix,
@@ -95,7 +102,7 @@ function setWordStatus(word, status) {
 }
 
 function getStatusFilterStorageKey(tab) {
-  const prefix = state.studyMode === 'toeic' ? 'wordcard_toeic_' : 'wordcard_';
+  const prefix = getProgressPrefix();
   return `${prefix}${tab}_status_filter_v1`;
 }
 
@@ -179,7 +186,9 @@ function setupPageFilter(key) {
     cb.checked = selected === null || selected.includes(p);
     cb.addEventListener('change', () => savePageFilter(key));
     label.appendChild(cb);
-    label.appendChild(document.createTextNode('p.' + p));
+    const pageLabel = state.studyMode === 'it'
+      ? WORD_DATA.words.find(w => w.page === p)?.category : 'p.' + p;
+    label.appendChild(document.createTextNode(pageLabel));
     grid.appendChild(label);
   });
 }
@@ -187,7 +196,7 @@ function setupPageFilter(key) {
 function savePageFilter(key) {
   const grid = document.getElementById(key + 'PageGrid');
   const checked = [...grid.querySelectorAll('input:checked')].map(cb => Number(cb.value));
-  if (checked.length === 0) {
+  if (checked.length === 0 && state.studyMode !== 'it') {
     setPageFilter(key, null); // null = all pages
   } else {
     setPageFilter(key, checked);
@@ -216,6 +225,7 @@ function togglePageFilter(key) {
 function clearAllPageFilters() {
   ['flashcard', 'quiz', 'list'].forEach(k => {
     setPageFilter(k, null);
+    if (state.studyMode === 'it' && document.getElementById(k + 'PageFilter')?.classList.contains('open')) setupPageFilter(k);
   });
   switchTab(state.currentTab);
 }
@@ -253,6 +263,7 @@ function shuffle(arr) {
 
 function getWrongAnswers(correctAnswer, count = 3, field = 'meaning') {
   const all = WORD_DATA.words.filter(w => w[field] !== correctAnswer);
+  if (state.studyMode === 'it') return [...new Set(shuffle(all).map(w => w[field]))].slice(0, count);
   const wrong = shuffle(all).slice(0, count);
   return wrong.map(w => w[field]);
 }
@@ -260,7 +271,7 @@ function getWrongAnswers(correctAnswer, count = 3, field = 'meaning') {
 function updateProgressInfo() {
   const mastery = getMastery();
   const count = mastery.size;
-  document.getElementById('progressInfo').textContent = `${count} / ${WORD_COUNT} 習得済み`;
+  document.getElementById('progressInfo').textContent = `${count} / ${state.studyMode === 'it' ? WORD_DATA.words.length : WORD_COUNT} 習得済み`;
 }
 
 // ============ FLASHCARD ============
@@ -338,6 +349,14 @@ function togglePageOrder() {
   }, 200);
 }
 
+function getItLevelLabel(level) {
+  return ({ IP: 'ITパスポート', FE: '基本情報', AP: '応用情報' })[level] || level;
+}
+
+function getItDetail(word) {
+  return word.definition + '\n関連語: ' + word.related.join(' / ');
+}
+
 function showFlashcard() {
   state.flashcardOrder = refreshPendingWords(
     'flashcard', state.flashcardOrder, state.flashcardSeen, state.flashcardMode === 'shuffle'
@@ -364,7 +383,8 @@ function showFlashcard() {
   card.classList.remove('card-flipped');
   const isApp = isAppendix(word);
   document.getElementById('flashcardWord').textContent = isApp ? word.meaning : word.word;
-  document.getElementById('flashcardMeaning').textContent = isApp ? word.word : word.meaning;
+  document.getElementById('flashcardMeaning').textContent = state.studyMode === 'it'
+    ? word.meaning + '\n' + getItDetail(word) : isApp ? word.word : word.meaning;
 
   const known = state.flashcardKnown.size;
   const unknown = state.flashcardUnknown.size;
@@ -373,7 +393,7 @@ function showFlashcard() {
   document.getElementById('flashcardStats').textContent = `${progress}/${total} | 知っていた: ${known} | 知っていなかった: ${unknown}`;
   document.getElementById('flashcardPage').textContent = state.studyMode === 'toeic'
     ? `CEFR ${word.cefr} / #${word.rank} / ${word.priority}`
-    : 'p.' + word.page;
+    : state.studyMode === 'it' ? `${word.category} / ${getItLevelLabel(word.level)}` : 'p.' + word.page;
 }
 
 function flipCard() {
@@ -507,6 +527,7 @@ function checkQuiz(btn, selected, correct, token = state.quizGeneration,
   state.flashcardUnknown = stats.unknown;
 
   document.getElementById('quizResult').textContent = selected === correct ? '正解！' : `不正解 😅 正解は ${correct}`;
+  if (state.studyMode === 'it') document.getElementById('quizResult').textContent += '\n' + getItDetail(word);
   updateProgressInfo();
 
   setTimeout(() => {
@@ -558,7 +579,9 @@ function renderList() {
 
   if (state.listSearch) {
     const s = state.listSearch.toLowerCase();
-    filtered = filtered.filter(w => w.word.toLowerCase().includes(s) || w.meaning.includes(s));
+    filtered = filtered.filter(w => w.word.toLowerCase().includes(s) || w.meaning.includes(s) ||
+      (state.studyMode === 'it' && [w.definition, w.category, w.level, getItLevelLabel(w.level), ...w.related]
+        .some(value => value.toLowerCase().includes(s))));
   }
 
   filtered = LearningStatus.filterWordsByStatus(filtered, statuses, getLearningFilter('list'), getWordIdentity);
@@ -591,11 +614,17 @@ function renderList() {
 
     const td2 = document.createElement('td');
     td2.textContent = isApp ? w.word : w.meaning;
+    if (state.studyMode === 'it') {
+      const detail = document.createElement('div');
+      detail.className = 'it-word-detail';
+      detail.textContent = getItDetail(w);
+      td2.appendChild(detail);
+    }
 
     const td3 = document.createElement('td');
     td3.textContent = state.studyMode === 'toeic'
       ? `${w.cefr} / ${w.priority}`
-      : 'p.' + w.page;
+      : state.studyMode === 'it' ? `${w.category} / ${getItLevelLabel(w.level)}` : 'p.' + w.page;
 
     const td4 = document.createElement('td');
     td4.className = 'status-cell';
@@ -659,6 +688,7 @@ function exportProgress() {
   const statuses = getLearningStatuses();
   const stats = getFlashcardStats();
   const data = {
+    studyMode: state.studyMode,
     statuses,
     mastery: [...getMastery()],
     flashcardKnown: [...stats.known],
@@ -671,7 +701,7 @@ function exportProgress() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'wordcard_progress.json';
+  a.download = state.studyMode === 'it' ? 'wordcard_it_progress.json' : 'wordcard_progress.json';
   a.click();
   URL.revokeObjectURL(url);
 }
@@ -685,6 +715,7 @@ function importProgress(event) {
     try {
       const data = JSON.parse(e.target.result);
       if (state.studyMode !== importMode) throw new Error('Study mode changed during import.');
+      if (data?.studyMode !== undefined && data.studyMode !== importMode) throw new Error('Backup study mode does not match.');
       const store = getLearningStatusStore();
       const statuses = LearningStatus.normalizeImportedStatuses(data, store.validKeys());
       store.replace(statuses);
@@ -749,7 +780,7 @@ function initApp() {
 
 window.addEventListener('storage', event => {
   const store = getLearningStatusStore();
-  const prefix = state.studyMode === 'toeic' ? 'wordcard_toeic_' : 'wordcard_';
+  const prefix = getProgressPrefix();
   if (event.key === store.statusKey) {
     const stats = getFlashcardStats();
     state.flashcardKnown = stats.known;
@@ -766,7 +797,7 @@ window.addEventListener('storage', event => {
     return;
   }
 
-  const filterMatch = /^wordcard_(?:toeic_)?(flashcard|quiz|list)_status_filter_v1$/.exec(event.key || '');
+  const filterMatch = /^wordcard_(?:toeic_|it_)?(flashcard|quiz|list)_status_filter_v1$/.exec(event.key || '');
   if (filterMatch && event.key === prefix + filterMatch[1] + '_status_filter_v1') {
     updateLearningFilterButtons(filterMatch[1]);
     if (state.currentTab === filterMatch[1]) {

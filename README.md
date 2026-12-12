@@ -94,3 +94,13 @@ node scripts/check-toeic-browser.cjs http://localhost:8000/
 意味欄には「後者の／後半の（形容詞の用法）」と記載しています。
 [Cambridge Dictionary](https://dictionary.cambridge.org/dictionary/english/latter) と
 [Oxford Learner's Dictionary](https://www.oxfordlearnersdictionaries.com/definition/english/latter_1) を確認しました。
+
+## IT系・情報処理技術者試験
+
+ホームの第三の学習モードです。独自に作成した243語を8分野に分類し、英語・和訳・意味の解説・関連英語・学習レベル目安（IP / FE / AP）を収録しています。
+レベルは学習順の目安であり、IPAによる公式の出題区分や全出題用語の網羅を保証するものではありません。
+参考: [IPA 試験要綱・シラバス](https://www.ipa.go.jp/shiken/syllabus/gaiyou.html)。
+
+カード・英和/和英クイズ・学習状況・前に戻る・分野の絞り込み・検索・進捗バックアップ・オフラインを利用できます。
+学習状況と分野・学習状況フィルターは `wordcard_it_` に分離しています。旧バックアップは従来通り有効なIDを検証して読み込みます。
+`it-vocabulary.js` の各IDは永続化されるため、追加・修正時に既存IDを変更しないでください。
